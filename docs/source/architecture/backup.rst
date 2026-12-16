@@ -179,6 +179,37 @@ code does this for a guard build that declares data with ``PI_L2``. Such data
 lies from ``0x1C02_0000``, is written by no loader, and keeps its content
 over a reset of the SoC.
 
+Timing
+~~~~~~
+
+In a bank the bus goes first. A request of the engine that waits is served
+after 16 granted accesses of the bus, so the time of a pass depends on the
+program. The table gives cycles of the SoC clock, and times at 20 MHz.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Step
+     - Time
+     - Source
+   * - One word of the pass
+     - About 3 cycles on an idle bus, at most 19 when the bus uses the bank
+       in every cycle.
+     - RTL
+   * - Pass over the largest read-only set, 63 blocks
+     - 2.4 ms to about 15 ms.
+     - Derived from the row above.
+   * - Pass over 35 blocks while ``l2_backup`` runs
+     - 99,875 cycles, 11 for each word; 5.0 ms.
+     - Simulation, one sample.
+   * - Restore of copy A from copy B by the boot ROM, with the check of the
+       blocks
+     - 54,030 cycles for 35 blocks, 6 for each word; 4.9 ms for 63 blocks.
+     - Simulation; the time for 63 blocks is scaled.
+
+The guard restarts the program about 0.31 ms after its request, ten ticks of
+the slow clock; see :doc:`/architecture/guard`.
+
 Supply Domains
 --------------
 

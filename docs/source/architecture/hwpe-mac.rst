@@ -20,7 +20,7 @@ Current Status
 --------------
 
 The current ``heris-soc`` integration pins ``hwpe-mac-engine`` 2.1.5 and
-``pulp_soc`` 7.1.0. ``USE_HWPE`` is disabled by default for the generic SoC,
+``pulp_soc`` 7.5.0. ``USE_HWPE`` is disabled by default for the generic SoC,
 the two Questa simulation tops, and the KCU105, KC705, and Yehuo targets. The
 accelerator remains an optional configuration. The rest of this page describes
 a SoC built with ``USE_HWPE`` enabled.
@@ -36,7 +36,7 @@ implementation at an FC period of 10.000 ns. KCU105 reports setup WNS
 0.000 ns, hold WHS 0.030 ns, pulse-width WPWS 0.500 ns, and no error-level DRC
 violations. Setup meets the gate with no positive margin. This validation was
 made with ``USE_HWPE`` enabled and ``pulp_soc`` 7.0.6. It has not been repeated
-with ``pulp_soc`` 7.1.0.
+with a later ``pulp_soc``.
 
 Operation
 ---------
@@ -261,6 +261,12 @@ events in the runtime properties.
 The four HWPE TCDM masters enter the L2 interconnect. They are not private
 memories, so SoC validation must cover contention with normal core traffic and
 must use addresses visible through the interleaved L2 path.
+
+In a program built with ``CONFIG_GUARD`` the first 64 KiB of the interleaved
+banks hold copy B of the program; see :doc:`/architecture/backup`. Buffers of
+the accelerator have to lie above it, from ``0x1C02_0000``, where the linker
+places data declared ``PI_L2``. The accelerator has not been tested together
+with the backup.
 
 Default Enablement
 ~~~~~~~~~~~~~~~~~~

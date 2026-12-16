@@ -19,7 +19,7 @@ Use this workflow when testing:
 Requirements
 ------------
 
-1. Install Bendis 0.6.4 and Bender ``>=0.32.1,<0.33.0``.
+1. Install Bendis 0.6.5 and Bender ``>=0.32.1,<0.33.0``.
 
 2. Place the AegisRTL repository next to the project root. For HERIS, the
    directory structure is:

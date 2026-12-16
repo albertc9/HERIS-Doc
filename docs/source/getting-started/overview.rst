@@ -8,6 +8,8 @@ The current bring-up target is:
 * FPU: disabled
 * Zfinx: disabled
 * HWPE accelerator: disabled
+* SoC guard: part of every build
+* program backup: used by a program built with ``CONFIG_GUARD``
 * default validation path: QuestaSim RTL simulation
 
 The top-level HERIS checkout
@@ -48,6 +50,8 @@ From the repository root:
      - KCU105 Vivado target, constraints, clocking IP, and board wrapper.
    * - ``heris-soc/sw/pulp-runtime/``
      - Runtime used by smoke and regression tests.
+   * - ``heris-soc/sw/bootcode/``
+     - Boot ROM source and its host test.
    * - ``heris-soc/sw/regression_tests/``
      - Software tests used for bring-up and regression.
 

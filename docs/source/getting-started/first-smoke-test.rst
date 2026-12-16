@@ -34,6 +34,10 @@ The smoke set contains:
 * ``probe``
 * ``guard_monitor``
 * ``guard_restart``
+* ``image_layout``
+* ``l2_backup``
+* ``l2_ecc``
+* ``l2_patrol_start``
 * ``testALU``
 * ``testMUL``
 * ``testMisaligned``
@@ -42,11 +46,11 @@ The smoke set contains:
 * ``bubblesort``
 * ``crc32``
 
-The platform build plus these twelve tests produce the expected final summary:
+The platform build plus these sixteen tests produce the expected final summary:
 
 .. code-block:: text
 
-   Results: 13 passed, 0 failed
+   Results: 17 passed, 0 failed
    Smoke result: PASS
 
 Logs are written under ``heris-soc/notes/logs/``.
@@ -92,11 +96,21 @@ and ``guard_restart`` check the SoC guard: the first its watchdog, event
 records, and interrupt, the second four resets by the guard, each followed by
 a restart of the program. See :doc:`/architecture/guard`.
 
+Four tests check the protection of L2. ``l2_ecc`` checks the error correction
+and the walkers that write a corrected word back, and ``l2_patrol_start``
+that the start code starts the walkers. ``image_layout`` checks the layout
+and the checksums of a program built with ``CONFIG_GUARD``. ``l2_backup``
+checks the backup of the program: the repair of a word from the other copy,
+a cut of each supply, and the recovery by the boot ROM, which reads the image
+from the model of an SPI flash. It runs in operation mode on a second
+simulation model that the suite builds when it needs it. See
+:doc:`/architecture/backup`.
+
 The smoke uses ``fast_debug`` hierarchy preload. It does not prove:
 
 * OpenOCD or GDB loading through RISC-V debug JTAG.
 * Physical KCU105 boot or FPGA timing closure.
-* QSPI boot.
+* A boot from a real SPI flash. ``l2_backup`` reads flash models only.
 * External peripheral behavior or tests that require optional VIP models.
 * Regression tests outside the listed bounded set.
 

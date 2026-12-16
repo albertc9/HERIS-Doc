@@ -33,7 +33,9 @@ The runtime provides an L2 allocator:
    void pi_l2_free(void *ptr, int size);
 
 The caller supplies the allocation size again when freeing a block. Allocation
-failure returns a null pointer.
+failure returns a null pointer. In a build with ``CONFIG_GUARD=1`` the
+allocator takes memory of the interleaved banks only when the program
+declares data with ``PI_L2``; see :doc:`build-and-startup`.
 
 The UART driver exposes blocking transfers:
 
@@ -81,8 +83,9 @@ helpers: ``guard_read()``, ``guard_write()``, ``guard_write_protected()``,
 ``guard_save_get()``, and ``guard_save_set()``. Any application can use them.
 The interrupt line of the guard is ``GUARD_IRQ``.
 
-The runtime does not feed the watchdog. In service mode, which all current
-targets select, the watchdog starts with the first completed password round.
+The runtime does not feed the watchdog. In service mode, which the board
+targets and the default simulation select, the watchdog starts with the first
+completed password round.
 An application that never writes a password is not reset by the watchdog. An
 application that uses the watchdog writes the three passwords of each round
 itself.
@@ -92,6 +95,19 @@ reset by the guard. The start-up behavior is described in
 :doc:`build-and-startup`. The references are ``sw/guard_monitor/test.c`` and
 ``sw/guard_restart/test.c``. See :doc:`/architecture/guard` for the guard
 itself.
+
+L2 Protection
+-------------
+
+``include/l2_patrol.h`` declares the registers of the walkers and of the
+patrol of L2, which write a stored word with one wrong bit back corrected.
+``include/backup.h`` declares the registers of the program backup. Any
+application can use the helpers of both.
+
+The start code uses them with two build options. ``CONFIG_GUARD=1`` seals the
+image of the program and starts the backup. ``CONFIG_L2_PATROL=1`` starts the
+walker of every bank. Both are described in :doc:`build-and-startup`. See
+:doc:`/architecture/backup` for the backup itself.
 
 Current Target
 --------------
@@ -105,9 +121,11 @@ Validation
 
 ``make smoke`` validates startup and exit, testbench stdout, the absence of the
 FPU and the HWPE accelerator, the return of bus accesses, the SoC guard and
-the restart under it, basic integer execution, misaligned access, the UART
-loopback, and three standalone algorithms. ``make full-test`` currently
-runs the same tests. The exact smoke list is maintained in
+the restart under it, the error correction of L2 and its walkers, the layout
+of a guard build, the backup of the program, basic integer execution,
+misaligned access, the UART loopback, and three standalone algorithms.
+``make full-test`` currently runs the same tests. The exact smoke list is
+maintained in
 :doc:`/getting-started/first-smoke-test`.
 
 The L2 allocator and interrupt initialization do not have isolated smoke tests.

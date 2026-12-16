@@ -36,6 +36,8 @@ HERIS development expects a Linux environment with:
 * `Bender <https://github.com/pulp-platform/bender>`_ by ``cargo install bender``.
 * Python ``pyelftools`` and ``numpy`` for runtime ELF and image handling.
 * GNU ``timeout`` and ``setsid``, by ``sudo apt install -y coreutils util-linux``.
+* Ruby, ``tclsh``, and a host C compiler for the host tests; see
+  :doc:`/verification/ci-pipeline`.
 
 RISC-V Toolchain
 ----------------
