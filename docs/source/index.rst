@@ -55,6 +55,7 @@ added incrementally.
    architecture/integration
    architecture/hwpe-mac
    architecture/guard
+   architecture/backup
    architecture/core-configuration
    architecture/memory-map
    architecture/clock-and-reset

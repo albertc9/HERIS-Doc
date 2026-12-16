@@ -13,9 +13,9 @@ Pipeline Matrix
    * - Merge request
      - Required jobs
    * - Any current branch to ``dev``
-     - MR policy, KCU105, and Smoke
+     - MR policy, Host tests, KCU105, and Smoke
    * - ``dev`` to ``master``
-     - MR policy, KCU105, and Full-test
+     - MR policy, Host tests, KCU105, KCU105 VIO, and Full-test
 
 All required jobs start in the same stage and can run in parallel. Draft and
 ready merge requests use the same jobs. A new commit cancels obsolete
@@ -23,6 +23,25 @@ interruptible jobs.
 
 The MR policy job requires the source branch to contain the current target
 branch. Only ``dev`` may target ``master``.
+
+Host Tests
+----------
+
+The host tests need no simulator and no FPGA tool:
+
+.. code-block:: sh
+
+   scripts/ci/run_host_tests.sh
+
+The script runs every shell, Ruby, and ``tclsh`` test under
+``scripts/tests``, and the host test of the boot ROM,
+``sw/bootcode/tests/run_boot_recovery_test.sh``. These tests check the
+scripts of the flow, the image tool, the start code of a guard build, the
+recovery in the boot ROM, and values that have to agree between the RTL and
+the software. All tests run before the job fails. A missing interpreter fails
+the tests that need it.
+
+A new test is picked up by its name: ``scripts/tests/test_<name>.sh``.
 
 Smoke And Full-test
 -------------------
@@ -34,8 +53,8 @@ The simulation jobs always request a clean platform rebuild:
    make smoke REBUILD=1
    make full-test REBUILD=1
 
-Smoke runs twelve CV32E40P software tests. Full-test currently runs the same
-twelve tests. Both build the SoC without the FPU and the HWPE accelerator.
+Smoke runs sixteen CV32E40P software tests. Full-test currently runs the same
+sixteen tests. Both build the SoC without the FPU and the HWPE accelerator.
 
 Each simulation job writes a JUnit report for the GitLab merge request. Test
 failures are collected before the suite fails. Environment or platform build
@@ -49,6 +68,7 @@ The KCU105 job runs ``make kcu105`` and blocks the pipeline when:
 * The Vivado build fails.
 * WNS, WHS, or WPWS is negative.
 * Vivado reports an error-level DRC violation.
+* The clock test fails or cannot run.
 * ``kcu105.bit`` or ``kcu105.bin`` is missing or empty.
 * A required timing, utilization, methodology, or CDC report is missing or
   empty.
@@ -57,11 +77,23 @@ The KCU105 job runs ``make kcu105`` and blocks the pipeline when:
 TNS, THS, TPWS, timing warnings, unconstrained paths, and utilization are
 diagnostic information. They do not add another timing threshold.
 
+The clock test is ``scripts/tests/test_kcu105_clock_constraints.tcl``. After
+a successful build the job runs it in Vivado on the routed checkpoint. It
+checks that the divided slow clock is defined at its divider, that the board
+reference and JTAG are the only primary clocks, and that the synchronisers
+which sample the slow clock are excluded at their first stage and timed
+after it. It does not establish timing closure.
+
+For a merge request from ``dev`` to ``master`` the KCU105 VIO job builds
+``make kcu105-sram39-vio``, the bitstream with the fault injection port of L2
+and the VIO, under the same gate.
+
 The merge request evidence includes:
 
 * Implementation status and duration.
 * Setup WNS and TNS, hold WHS and THS, and pulse-width WPWS and TPWS.
 * The number of error-level DRC violations.
+* The result of the clock test.
 * The required methodology and CDC reports.
 * Bitstream and configuration image sizes.
 * Required report status.

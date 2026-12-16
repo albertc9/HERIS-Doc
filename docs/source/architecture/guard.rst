@@ -10,27 +10,33 @@ such as bus errors. The refresh module resets the SoC and keeps a record of
 each reset. The guard is not reset with the SoC, so its records and a few
 words of firmware state survive a reset that it issues.
 
+The guard also records what the backup of the program reports, resets the SoC
+when the program has to start again, and grants the restore of a copy of the
+program. The backup is described in :doc:`/architecture/backup`.
+
 Every register of the guard exists three times. Each copy is reloaded on
 every clock edge from the value voted over the three.
 
 Current Status
 --------------
 
-``heris-soc`` integrates ``heris_guard`` 1.0.0 at ``0x1A12_3000``. The board
+``heris-soc`` integrates ``heris_guard`` 1.1.1 at ``0x1A12_3000``. The board
 wrappers and the simulation tops select service mode, in which the watchdog
 starts only after the firmware has completed its first password round. A
 program that does not use the guard runs as before.
 
 Validation covers three layers:
 
-* The module testbench passes its 38 tests in the Vivado simulator and in
+* The module testbench passes its 60 tests in the Vivado simulator and in
   Questa.
 * ``make smoke`` and ``make full-test`` include the two SoC tests
-  ``guard_monitor`` and ``guard_restart``.
-* KCU105 implementation meets timing with the guard: setup WNS 1.599 ns, hold
-  WHS 0.030 ns, and no error-level DRC violations. The guard adds 6,748 LUTs
-  and 2,613 flip-flops to the SoC. KC705 and Yehuo also build and meet
-  timing.
+  ``guard_monitor`` and ``guard_restart``. The tests ``l2_ecc`` and
+  ``l2_backup`` check the guard together with the memory and the backup.
+* KCU105 implementation meets timing with the guard: setup WNS 3.186 ns,
+  hold WHS 0.027 ns, and no error-level DRC violations. The guard takes
+  11,449 LUTs and 3,966 flip-flops. KC705 also builds and meets timing. The
+  design does not fit the Yehuo board: it needs about 70,500 LUTs and the
+  device has 63,400.
 
 The guard has not been run on a board.
 
@@ -59,12 +65,14 @@ The mode pin selects when the watchdog starts:
      - Operation
      - Armed from reset. The first period is extended by the boot allowance.
 
-The monitor module records nine events: data bus error, instruction bus
-error, temperature fatal, reset of the SoC that the guard did not issue, bad
-password, software alarm, and three lines reserved for the hardening (memory
-word corrected, memory word uncorrectable, voter disagreement). Each event has
-a sticky bit in ``CAUSE`` and a saturating 8-bit counter. Any sticky bit
-raises the interrupt until the firmware clears it through ``CAUSE_CLEAR``.
+The monitor module records fourteen events. Nine come from the SoC: data bus
+error, instruction bus error, temperature fatal, reset of the SoC that the
+guard did not issue, bad password, software alarm, memory word corrected,
+memory word uncorrectable, and voter disagreement. Five come from the backup:
+word repaired, image lost, data lost, backup gone, and a cut of copy B. Each
+event has a sticky bit in ``CAUSE`` and a saturating 8-bit counter. Any
+sticky bit raises the interrupt until the firmware clears it through
+``CAUSE_CLEAR``.
 
 Two conditions ask for a reset while the watchdog is armed:
 
@@ -105,10 +113,11 @@ out levels 3 and 4.
      - The SoC and the monitor module.
      - Refresh module.
 
-Level 3 follows an expired watchdog, "too many", "too long", or a request of
-the firmware through ``RESET_REQUEST``. Level 4 follows an error in the
-control path of the monitor module that the three copies cannot correct, or
-one clock side of the guard that has stopped while its clock runs.
+Level 3 follows an expired watchdog, "too many", "too long", a request of
+the firmware through ``RESET_REQUEST``, or a report of the backup; see
+`Backup And Supplies`_. Level 4 follows an error in the control path of the
+monitor module that the three copies cannot correct, or one clock side of the
+guard that has stopped while its clock runs.
 
 A request must be seen in four consecutive samples of the slow clock. The
 reset then lasts four slow ticks, about 122 µs at 32.768 kHz. L2 accepts no
@@ -132,7 +141,9 @@ The refresh module keeps the following across its own resets:
 
 After three resets in a row without a completed round the guard gives up. It
 issues no further reset, drives the alarm pin high, and withdraws the start
-address. A completed round ends this state.
+address. A completed round ends this state: a few slow ticks later the
+watchdog starts again with the boot allowance, and "too many" and "too long"
+start empty. The SoC is not reset.
 
 Restart
 ~~~~~~~
@@ -142,6 +153,45 @@ is set, and at the boot ROM otherwise. The program is still in L2, so a valid
 start address makes it run again without being loaded. The runtime writes the
 address and restores initialised data when an application is built with
 ``CONFIG_GUARD=1``. See :doc:`/software-runtime/build-and-startup`.
+
+``ENTRY`` takes an address from ``0x1C00_0000`` up to but excluding
+``0x1C05_0000``, and only while ``ENTRY_VALID`` is clear.
+
+Backup And Supplies
+~~~~~~~~~~~~~~~~~~~
+
+The guard resets the SoC at level 3 when the program cannot go on with what
+is in memory:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Cause
+     - Condition
+   * - Bad read
+     - The core had a bus error within eight SoC clocks of an uncorrectable
+       memory word, and within one watchdog period the backup repaired the
+       word or set it to zero.
+   * - Image lost
+     - The read-only part of copy A cannot be repaired. The guard withdraws
+       the start address, so the boot ROM runs and recovers the image. The
+       address cannot be set again before this reset.
+   * - SoC data lost
+     - An uncorrectable word of the program in the SoC domain was set to
+       zero.
+   * - Backup domain data
+     - A word of the program in the backup domain was set to zero, or copy B
+       was filled again after a cut, and the program has set ``BKDATA`` in
+       ``BACKUP``.
+
+A cut of the SoC supply holds the SoC in reset. It counts as one reset and
+does not add to the resets in a row. The guard keeps a cut record for each
+copy and grants at most three restore requests for each cut of a copy.
+``POWER`` shows the records, the levels of the "down" pins, the seals of the
+two copies, and the grants.
+
+A cut of the supply of the guard clears the guard like a pad reset. The SoC
+is held in reset meanwhile.
 
 HERIS SoC Integration
 ---------------------
@@ -176,9 +226,16 @@ The guard is instantiated in ``heris-soc/hw/pulpissimo.sv`` as
        ``l2_ram_multi_bank.sv`` grants no access.
    * - Temperature
      - The fatal trip of the hardware monitor.
-
-The three hardening inputs are tied to zero until the hardened memories and
-voters provide them.
+   * - Memory errors
+     - L2 reports each access that finds a word with a correctable or an
+       uncorrectable error. No voter exists yet; its line is tied to zero.
+   * - Backup
+     - Six event pulses, the seals of the two copies, and the request and
+       grant lines of the two locks, from ``pulp_soc`` and
+       ``l2_backup_domain``.
+   * - Supplies
+     - ``pwr_soc_down_i``, ``pwr_bk_down_i``, and ``pwr_stable_i``. The pad
+       reset of the guard is joined with ``pwr_guard_down_i``.
 
 Top-Level Ports
 ~~~~~~~~~~~~~~~
@@ -210,6 +267,9 @@ The guard adds four ports to ``pulpissimo``:
 The KCU105, KC705, and Yehuo wrappers tie ``guard_mode_i`` to 0 and leave the
 three outputs unconnected. No board pin is assigned. The two simulation tops
 do the same; ``tb_pulp`` has the parameter ``GUARD_MODE`` for the mode pin.
+
+The four pins of the supply supervisor are described in
+:doc:`/architecture/backup`.
 
 Parameters
 ~~~~~~~~~~
@@ -276,6 +336,9 @@ The programming rules are:
   two protected writes.
 * Keep state that must survive a reset in ``SAVE0`` to ``SAVE3``, with
   ``guard_save_set()`` and ``guard_save_get()``.
+* Set ``BKDATA`` in ``BACKUP`` when the program keeps data in the backup
+  domain. The start code of a guard build does this for data declared
+  ``PI_L2``.
 
 From one tick before a reset until one tick after it the guard accepts no
 write.
@@ -322,6 +385,10 @@ Run the SoC tests from ``heris-soc``:
        "too many", and level 4 through its test hook. After each reset the
        program restarts by itself and finds its initialised data restored.
      - ``GUARD RESTART PASS``
+
+``sw/l2_ecc`` and ``sw/l2_backup`` use the guard as well: the first checks
+that it counts the memory errors, the second that it resets the SoC and
+grants the restores in operation mode. See :doc:`/architecture/backup`.
 
 Module verification is a prerequisite, not a substitute for the SoC tests.
 After a change to the guard or to its connections, run both, then
